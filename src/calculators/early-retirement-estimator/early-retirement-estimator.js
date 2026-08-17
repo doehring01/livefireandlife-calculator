@@ -153,15 +153,49 @@
 
   $('nlCloseBtn').addEventListener('click', closeNL);
 
-  // Replace with your Mailchimp form integration if desired:
+  // Posts to the MailerLite subscribe function; only proceeds to the
+  // CSV download on a successful (HTTP 200) response. Failed
+  // submissions show an inline error instead of downloading anyway.
   $('nlForm').addEventListener('submit', (e)=>{
     e.preventDefault();
-    const email=$('nlEmail').value.trim();
-    if (!email) return;
-    // TODO: wire to your provider; for now, store flag and proceed
-    localStorage.setItem('lf_subscribed','true');
-    closeNL();
-    setTimeout(downloadCsv, 250);
+
+    const nlError = $('nlError');
+    const nlSubmitBtn = $('nlForm').querySelector('button[type="submit"]');
+    if (nlError) nlError.style.display = 'none';
+
+    const email = $('nlEmail').value.trim();
+    if (!email) {
+      if (nlError) { nlError.textContent = 'Please enter your email address.'; nlError.style.display = 'block'; }
+      return;
+    }
+
+    if (nlSubmitBtn) { nlSubmitBtn.disabled = true; nlSubmitBtn.textContent = 'Sending…'; }
+
+    fetch('/.netlify/functions/subscribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'EMAIL=' + encodeURIComponent(email)
+    })
+      .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+      .then((result) => {
+        if (nlSubmitBtn) { nlSubmitBtn.disabled = false; nlSubmitBtn.textContent = 'Send the CSV'; }
+
+        if (result.ok) {
+          localStorage.setItem('lf_subscribed', 'true');
+          closeNL();
+          setTimeout(downloadCsv, 250);
+        } else if (nlError) {
+          nlError.textContent = (result.data && result.data.error) || 'Something went wrong. Please try again.';
+          nlError.style.display = 'block';
+        }
+      })
+      .catch(() => {
+        if (nlSubmitBtn) { nlSubmitBtn.disabled = false; nlSubmitBtn.textContent = 'Send the CSV'; }
+        if (nlError) {
+          nlError.textContent = 'Something went wrong. Please try again.';
+          nlError.style.display = 'block';
+        }
+      });
   });
 
   function downloadCsv(){

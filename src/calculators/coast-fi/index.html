@@ -128,7 +128,7 @@ description: Find out if you can stop contributing and still reach Financial Ind
       <p class="muted" style="margin:.25rem 0 1rem">
         Pop in your email to receive FIREandLife updates (tools &amp; scenarios). If you're already subscribed, just check the box and continue.
       </p>
-      <form id="nlFormCF" action="https://eepurl.com/jkcf3o" method="post" target="_blank" class="grid" style="grid-template-columns:1fr;gap:.75rem">
+      <form id="nlFormCF" class="grid" style="grid-template-columns:1fr;gap:.75rem">
         <div>
           <label for="nlEmailCF">Email</label>
           <input id="nlEmailCF" name="EMAIL" type="email" required placeholder="you@example.com"/>
@@ -136,6 +136,7 @@ description: Find out if you can stop contributing and still reach Financial Ind
         <label style="display:flex;align-items:center;gap:.5rem">
           <input type="checkbox" id="nlAlreadyCF"/> I'm already subscribed
         </label>
+        <div id="nlErrorCF" style="display:none;color:#c0392b;font-size:.85rem;"></div>
         <div style="display:flex;gap:.5rem;flex-wrap:wrap">
           <button type="submit" class="btn">Continue &amp; unlock</button>
           <button type="button" id="nlSkipCF" class="btn btn-secondary">Skip this time</button>
@@ -304,14 +305,49 @@ description: Find out if you can stop contributing and still reach Financial Ind
 
     var nlForm=$("nlFormCF");
     if(nlForm){
-      nlForm.addEventListener("submit",function(){
-        unlock();
-        setTimeout(function(){
-          closeGate();
-          if(!lastInputs){ lastInputs=readInputs(); lastCalc=computeCoast(lastInputs); }
-          renderFullResults(lastInputs,lastCalc);
-          show($("unlockBlock"),false);
-        },150);
+      var nlErrorCF=$("nlErrorCF");
+      var nlSubmitBtnCF=nlForm.querySelector('button[type="submit"]');
+
+      nlForm.addEventListener("submit",function(e){
+        if(e&&e.preventDefault) e.preventDefault();
+        if(nlErrorCF) nlErrorCF.style.display="none";
+
+        var emailInput=$("nlEmailCF");
+        var email=emailInput?emailInput.value.trim():"";
+        if(!email){
+          if(nlErrorCF){ nlErrorCF.textContent="Please enter your email address."; nlErrorCF.style.display="block"; }
+          return;
+        }
+
+        if(nlSubmitBtnCF){ nlSubmitBtnCF.disabled=true; nlSubmitBtnCF.textContent="Subscribing…"; }
+
+        fetch('/.netlify/functions/subscribe',{
+          method:'POST',
+          headers:{'Content-Type':'application/x-www-form-urlencoded'},
+          body:'EMAIL='+encodeURIComponent(email)
+        })
+          .then(function(res){ return res.json().then(function(data){ return {ok:res.ok,data:data}; }); })
+          .then(function(result){
+            if(nlSubmitBtnCF){ nlSubmitBtnCF.disabled=false; nlSubmitBtnCF.textContent="Continue & unlock"; }
+
+            if(result.ok){
+              unlock();
+              closeGate();
+              if(!lastInputs){ lastInputs=readInputs(); lastCalc=computeCoast(lastInputs); }
+              renderFullResults(lastInputs,lastCalc);
+              show($("unlockBlock"),false);
+            } else if(nlErrorCF){
+              nlErrorCF.textContent=result.data&&result.data.error?result.data.error:'Something went wrong. Please try again.';
+              nlErrorCF.style.display="block";
+            }
+          })
+          .catch(function(){
+            if(nlSubmitBtnCF){ nlSubmitBtnCF.disabled=false; nlSubmitBtnCF.textContent="Continue & unlock"; }
+            if(nlErrorCF){
+              nlErrorCF.textContent='Something went wrong. Please try again.';
+              nlErrorCF.style.display="block";
+            }
+          });
       });
     }
 
