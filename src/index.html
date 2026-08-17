@@ -277,13 +277,7 @@ permalink: /
   <p class="newsletter-sub">Join readers tracking their path to FI with FlexFI.</p>
 
   <div id="mc_embed_signup">
-    <form action="https://livefireandlife.us6.list-manage.com/subscribe/post?u=72d54d5d34e330e9be28f8b0b&amp;id=aa67750f57&amp;f_id=00a3c2e1f0"
-          method="post"
-          id="mc-embedded-subscribe-form"
-          name="mc-embedded-subscribe-form"
-          class="validate"
-          target="_blank"
-          novalidate>
+    <form id="mc-embedded-subscribe-form" name="mc-embedded-subscribe-form" class="validate" novalidate>
 
       <div id="mc_embed_signup_scroll">
 
@@ -296,11 +290,6 @@ permalink: /
                  placeholder="Your email address"
                  required
                  value="" />
-        </div>
-
-        <!-- Honeypot — do not remove -->
-        <div aria-hidden="true" style="position:absolute;left:-5000px;">
-          <input type="text" name="b_72d54d5d34e330e9be28f8b0b_aa67750f57" tabindex="-1" value="" />
         </div>
 
         <div id="mce-responses">
@@ -319,13 +308,58 @@ permalink: /
     </form>
   </div>
 
-  <script src="//s3.amazonaws.com/downloads.mailchimp.com/js/mc-validate.js"></script>
   <script>
-    (function($){
-      window.fnames = ['EMAIL','FNAME','LNAME'];
-      window.ftypes = ['email','text','text'];
-    }(jQuery));
-    var $mcj = jQuery.noConflict(true);
+    (function () {
+      var form = document.getElementById('mc-embedded-subscribe-form');
+      var errorEl = document.getElementById('mce-error-response');
+      var successEl = document.getElementById('mce-success-response');
+      var submitBtn = document.getElementById('mc-embedded-subscribe');
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+
+        errorEl.style.display = 'none';
+        successEl.style.display = 'none';
+
+        var emailInput = document.getElementById('mce-EMAIL');
+        var email = emailInput.value.trim();
+
+        if (!email) {
+          errorEl.textContent = 'Please enter your email address.';
+          errorEl.style.display = 'block';
+          return;
+        }
+
+        submitBtn.disabled = true;
+        submitBtn.value = 'Subscribing…';
+
+        fetch('/.netlify/functions/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'EMAIL=' + encodeURIComponent(email)
+        })
+          .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+          .then(function (result) {
+            submitBtn.disabled = false;
+            submitBtn.value = "Subscribe — It's Free";
+
+            if (result.ok) {
+              successEl.textContent = "You're subscribed! Check your inbox soon.";
+              successEl.style.display = 'block';
+              form.reset();
+            } else {
+              errorEl.textContent = result.data.error || 'Something went wrong. Please try again.';
+              errorEl.style.display = 'block';
+            }
+          })
+          .catch(function () {
+            submitBtn.disabled = false;
+            submitBtn.value = "Subscribe — It's Free";
+            errorEl.textContent = 'Something went wrong. Please try again.';
+            errorEl.style.display = 'block';
+          });
+      });
+    })();
   </script>
 
 </section>
