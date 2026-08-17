@@ -213,6 +213,7 @@ permalink: /calculators/early-retirement-estimator/
       <button class="btn" type="submit">Send the CSV</button>
       <small class="muted span-12">We'll store a cookie so you won't be asked again on this device.</small>
     </form>
+    <div id="nlError" style="display:none;color:#c0392b;font-size:.85rem;margin-top:.5rem;"></div>
     <div class="row" style="margin-top:.75rem">
       <button class="btn secondary" id="nlCloseBtn" type="button">Maybe later</button>
     </div>
@@ -370,9 +371,44 @@ permalink: /calculators/early-retirement-estimator/
   $('nlCloseBtn').addEventListener('click',closeNL);
   $('nlForm').addEventListener('submit',function(e){
     e.preventDefault();
-    localStorage.setItem('lf_subscribed','true');
-    closeNL();
-    setTimeout(downloadCsv,250);
+
+    var nlError=$('nlError');
+    var nlSubmitBtn=$('nlForm').querySelector('button[type="submit"]');
+    if(nlError) nlError.style.display='none';
+
+    var email=$('nlEmail').value.trim();
+    if(!email){
+      if(nlError){ nlError.textContent='Please enter your email address.'; nlError.style.display='block'; }
+      return;
+    }
+
+    if(nlSubmitBtn){ nlSubmitBtn.disabled=true; nlSubmitBtn.textContent='Sending…'; }
+
+    fetch('/.netlify/functions/subscribe',{
+      method:'POST',
+      headers:{'Content-Type':'application/x-www-form-urlencoded'},
+      body:'EMAIL='+encodeURIComponent(email)
+    })
+      .then(function(res){ return res.json().then(function(data){ return {ok:res.ok,data:data}; }); })
+      .then(function(result){
+        if(nlSubmitBtn){ nlSubmitBtn.disabled=false; nlSubmitBtn.textContent='Send the CSV'; }
+
+        if(result.ok){
+          localStorage.setItem('lf_subscribed','true');
+          closeNL();
+          setTimeout(downloadCsv,250);
+        } else if(nlError){
+          nlError.textContent=(result.data&&result.data.error)||'Something went wrong. Please try again.';
+          nlError.style.display='block';
+        }
+      })
+      .catch(function(){
+        if(nlSubmitBtn){ nlSubmitBtn.disabled=false; nlSubmitBtn.textContent='Send the CSV'; }
+        if(nlError){
+          nlError.textContent='Something went wrong. Please try again.';
+          nlError.style.display='block';
+        }
+      });
   });
 
   function downloadCsv(){

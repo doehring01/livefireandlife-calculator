@@ -1,4 +1,4 @@
-/* coastfi.js — soft-gated (Mailchimp modal or redirect fallback) */
+/* coastfi.js — soft-gated (MailerLite modal or redirect fallback) */
 (function () {
   "use strict";
 
@@ -167,7 +167,7 @@
     if (isUnlocked()) renderFullResults(lastInputs, lastCalc);
   }
 
-  // ===== Gate modal behaviors (Mailchimp inline) =====
+  // ===== Gate modal behaviors (MailerLite via subscribe function) =====
   function openGate() {
     var gate = $("nlBackdropCF");
     if (gate && gate.style) { gate.style.display = "flex"; return true; }
@@ -228,15 +228,52 @@
     var nlAlready = $("nlAlreadyCF");
 
     if (nlForm) {
-      nlForm.addEventListener("submit", function () {
-        // Let Mailchimp open in a new tab; unlock immediately
-        unlock();
-        setTimeout(function () {
-          closeGate();
-          if (!lastInputs) { lastInputs = readInputs(); lastCalc = computeCoast(lastInputs); }
-          renderFullResults(lastInputs, lastCalc);
-          show($("unlockBlock"), false);
-        }, 150);
+      var nlErrorCF = $("nlErrorCF");
+      var nlSubmitBtnCF = nlForm.querySelector('button[type="submit"]');
+
+      nlForm.addEventListener("submit", function (e) {
+        if (e && e.preventDefault) e.preventDefault();
+        if (nlErrorCF) nlErrorCF.style.display = "none";
+
+        var emailInput = $("nlEmailCF");
+        var email = emailInput ? emailInput.value.trim() : "";
+        if (!email) {
+          if (nlErrorCF) { nlErrorCF.textContent = "Please enter your email address."; nlErrorCF.style.display = "block"; }
+          return;
+        }
+
+        if (nlSubmitBtnCF) { nlSubmitBtnCF.disabled = true; nlSubmitBtnCF.textContent = "Subscribing…"; }
+
+        // Post to the MailerLite subscribe function; only unlock on a
+        // successful (HTTP 200) response. Failed submissions no longer
+        // unlock content — show an inline error instead.
+        fetch('/.netlify/functions/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: 'EMAIL=' + encodeURIComponent(email)
+        })
+          .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+          .then(function (result) {
+            if (nlSubmitBtnCF) { nlSubmitBtnCF.disabled = false; nlSubmitBtnCF.textContent = "Continue & unlock"; }
+
+            if (result.ok) {
+              unlock();
+              closeGate();
+              if (!lastInputs) { lastInputs = readInputs(); lastCalc = computeCoast(lastInputs); }
+              renderFullResults(lastInputs, lastCalc);
+              show($("unlockBlock"), false);
+            } else if (nlErrorCF) {
+              nlErrorCF.textContent = (result.data && result.data.error) || 'Something went wrong. Please try again.';
+              nlErrorCF.style.display = "block";
+            }
+          })
+          .catch(function () {
+            if (nlSubmitBtnCF) { nlSubmitBtnCF.disabled = false; nlSubmitBtnCF.textContent = "Continue & unlock"; }
+            if (nlErrorCF) {
+              nlErrorCF.textContent = 'Something went wrong. Please try again.';
+              nlErrorCF.style.display = "block";
+            }
+          });
       });
     }
     if (nlSkip) {
